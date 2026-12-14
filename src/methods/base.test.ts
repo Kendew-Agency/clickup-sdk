@@ -1,4 +1,4 @@
-import { describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import { Base } from "./base.js";
 import type { ClickUpConfig } from "../types/config.types.js";
 
@@ -17,9 +17,10 @@ class TestBase extends Base {
   public testBuildHeaders(
     hasBody: boolean,
     requestHeaders?: Record<string, string>,
+    includeAuth = true,
   ): Record<string, string> {
     // biome-ignore lint/suspicious/noExplicitAny: Accessing private method for testing
-    return (this as any).buildHeaders(hasBody, requestHeaders);
+    return (this as any).buildHeaders(hasBody, requestHeaders, includeAuth);
   }
 
   // Expose prepareRequestBody for testing
@@ -775,5 +776,85 @@ describe("Base class - Request body handling", () => {
       expect(parsed.array).toEqual([1, 2, 3]);
       expect(parsed.object.nested).toBe("value");
     });
+  });
+});
+
+describe("Base class - requiresAuth option", () => {
+  const originalFetch = globalThis.fetch;
+
+  afterEach(() => {
+    globalThis.fetch = originalFetch;
+  });
+
+  const mockFetch = () => {
+    const fetchMock = vi.fn(
+      async (_url: unknown, _init?: RequestInit) =>
+        ({
+          ok: true,
+          status: 200,
+          text: async () => "{}",
+        }) as Response,
+    );
+    globalThis.fetch = fetchMock as unknown as typeof fetch;
+    return fetchMock;
+  };
+
+  const sentHeaders = (fetchMock: ReturnType<typeof mockFetch>) =>
+    (fetchMock.mock.calls[0]?.[1]?.headers ?? {}) as Record<string, string>;
+
+  it("should send no Authorization header when requiresAuth is false and no token is configured", async () => {
+    const fetchMock = mockFetch();
+    const testBase = new TestBase({});
+
+    // biome-ignore lint/suspicious/noExplicitAny: Accessing protected method for testing
+    const result = await (testBase as any).request("/oauth/token", {
+      requiresAuth: false,
+    });
+
+    expect(result.error).toBeNull();
+    expect(fetchMock).toHaveBeenCalledTimes(1);
+    expect(sentHeaders(fetchMock)).not.toHaveProperty("Authorization");
+  });
+
+  it("should send no Authorization header when requiresAuth is false even if a token is configured", async () => {
+    const fetchMock = mockFetch();
+    const testBase = new TestBase({ apiToken: "test_token_123" });
+
+    // biome-ignore lint/suspicious/noExplicitAny: Accessing protected method for testing
+    const result = await (testBase as any).request("/oauth/token", {
+      requiresAuth: false,
+    });
+
+    expect(result.error).toBeNull();
+    expect(fetchMock).toHaveBeenCalledTimes(1);
+    expect(sentHeaders(fetchMock)).not.toHaveProperty("Authorization");
+  });
+
+  it("should return the unauthorized result without calling fetch when requiresAuth is omitted and no token is configured", async () => {
+    const fetchMock = mockFetch();
+    const testBase = new TestBase({});
+
+    // biome-ignore lint/suspicious/noExplicitAny: Accessing protected method for testing
+    const result = await (testBase as any).request("/tasks");
+
+    expect(result).toEqual({
+      data: null,
+      error: {
+        message: "API token is required",
+        statusCode: null,
+        name: "unauthorized",
+      },
+    });
+    expect(fetchMock).not.toHaveBeenCalled();
+  });
+
+  it("should send the Authorization header when requiresAuth is omitted and a token is configured", async () => {
+    const fetchMock = mockFetch();
+    const testBase = new TestBase({ apiToken: "test_token_123" });
+
+    // biome-ignore lint/suspicious/noExplicitAny: Accessing protected method for testing
+    await (testBase as any).request("/tasks");
+
+    expect(sentHeaders(fetchMock).Authorization).toBe("test_token_123");
   });
 });

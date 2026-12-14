@@ -1,4 +1,4 @@
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import { Comments } from "./comments.js";
 import type { ClickUpConfig } from "../../types/config.types.js";
 
@@ -1299,5 +1299,25 @@ describe("Comments - rich comment array format", () => {
     const body = JSON.parse(capturedBody);
     expect(body.comment_text).toBe("Plain text comment");
     expect(body.comment).toBeUndefined();
+  });
+});
+
+describe("Comments - missing API token", () => {
+  it("should return the unauthorized result without calling fetch", async () => {
+    const fetchMock = vi.fn();
+    globalThis.fetch = fetchMock as unknown as typeof fetch;
+    const client = new Comments({});
+
+    const result = await client.getTaskComments("task_123", {});
+
+    expect(result).toEqual({
+      data: null,
+      error: {
+        message: "API token is required",
+        statusCode: null,
+        name: "unauthorized",
+      },
+    });
+    expect(fetchMock).not.toHaveBeenCalled();
   });
 });

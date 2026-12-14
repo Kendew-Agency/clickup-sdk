@@ -8,6 +8,10 @@ import type {
 
 export class Authorization extends Base {
   /**
+   * Exchange an OAuth authorization code for an access token.
+   *
+   * No API token is needed: this call can be made on a client created
+   * without one, and no Authorization header is sent.
    *
    * @param params the parameters to get an access token
    * @returns data or an error
@@ -16,6 +20,7 @@ export class Authorization extends Base {
   public async getAccessToken(params: GetAccessTokenParams) {
     return this.request<AccessTokenResponse>("/oauth/token", {
       method: "POST",
+      requiresAuth: false,
       body: {
         client_id: params.client_id,
         client_secret: params.client_secret,

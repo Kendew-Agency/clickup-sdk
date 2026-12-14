@@ -8,6 +8,8 @@ type RequestOptions = {
   body?: Body;
   query?: Record<string, unknown>;
   headers?: Record<string, string>;
+  /** Defaults to true. When false, no Authorization header is sent and no token is needed. */
+  requiresAuth?: boolean;
 };
 
 export abstract class Base {
@@ -73,16 +75,23 @@ export abstract class Base {
    *
    * @param body - The body of the request for content type handling
    * @param requestHeaders - Optional request-specific headers to merge
+   * @param includeAuth - Whether to set the Authorization header to the raw
+   *                      API token. When false, no Authorization header is sent,
+   *                      and any Authorization key in config or request headers
+   *                      is still ignored.
    * @returns Record of header key-value pairs with all values as strings
    */
   private buildHeaders(
     body: unknown,
-    requestHeaders?: Record<string, string>,
+    requestHeaders: Record<string, string> | undefined,
+    includeAuth: boolean,
   ): Record<string, string> {
     const headers: Record<string, string> = {};
 
-    // 1. Start with Authorization header
-    headers.Authorization = `${this.config.apiToken}`;
+    // 1. Start with Authorization header (raw token, no "Bearer" prefix)
+    if (includeAuth) {
+      headers.Authorization = `${this.config.apiToken}`;
+    }
 
     // 2. Add Content-Type when body is present
     const isFormData =
@@ -95,27 +104,30 @@ export abstract class Base {
       headers["Content-Type"] = "application/json";
     }
 
-    // 3. Merge config.headers if provided
-    if (this.config.headers) {
-      for (const [key, value] of Object.entries(this.config.headers)) {
-        // Don't override Authorization header from config
-        if (key !== "Authorization" && value !== undefined && value !== null) {
-          headers[key] = String(value);
-        }
-      }
-    }
-
-    // 4. Merge request-specific headers from options
-    if (requestHeaders) {
-      for (const [key, value] of Object.entries(requestHeaders)) {
-        // Don't override Authorization header from request options
-        if (key !== "Authorization" && value !== undefined && value !== null) {
-          headers[key] = String(value);
-        }
-      }
-    }
+    // 3. Merge config.headers, then 4. request-specific headers
+    // (Authorization keys from either source are always skipped)
+    this.mergeHeaders(headers, this.config.headers);
+    this.mergeHeaders(headers, requestHeaders);
 
     return headers;
+  }
+
+  /**
+   * Copies non-null header values into target, skipping any Authorization key.
+   * @private
+   */
+  private mergeHeaders(
+    target: Record<string, string>,
+    source?: Record<string, unknown>,
+  ): void {
+    if (!source) {
+      return;
+    }
+    for (const [key, value] of Object.entries(source)) {
+      if (key !== "Authorization" && value !== undefined && value !== null) {
+        target[key] = String(value);
+      }
+    }
   }
 
   /**
@@ -245,14 +257,15 @@ export abstract class Base {
   }
 
   /**
-   * Makes an authenticated HTTP request to the ClickUp API.
+   * Makes an HTTP request to the ClickUp API, authenticated by default.
    *
    * This protected method provides a reusable interface for all API method
    * implementations, handling authentication, URL construction, header
    * management, and error handling automatically.
    *
    * **Features:**
-   * - Automatic authentication with Bearer token from config
+   * - Automatic authentication: the raw API token from config is sent in the
+   *   Authorization header (no "Bearer" prefix), unless `requiresAuth` is false
    * - Base URL prepending (https://api.clickup.com/api/v2)
    * - URL normalization (handles endpoints with or without leading slash)
    * - Query parameter encoding for GET requests
@@ -276,6 +289,13 @@ export abstract class Base {
    *                        automatically encoded. Null/undefined values are omitted.
    * @param options.headers - Additional headers to merge with default headers.
    *                          Cannot override Authorization header.
+   * @param options.requiresAuth - Whether the request needs an API token
+   *                               (default: true). When true and no token is
+   *                               configured, the unauthorized result is
+   *                               returned without calling fetch. When false,
+   *                               no token is needed and no Authorization
+   *                               header is sent, even if a token is configured
+   *                               or an Authorization header is supplied.
    *
    * @returns Promise resolving to Response<T> union type:
    *          - Success: `{ data: T, error: null }`
@@ -286,7 +306,9 @@ export abstract class Base {
    * The method returns structured errors (never throws) for:
    *
    * 1. **Missing API Token** (unauthorized)
-   *    - Returned when config.apiToken is not set
+   *    - Returned when `requiresAuth` is true (the default) and
+   *      config.apiToken is missing or empty; fetch is not called
+   *    - name: "unauthorized"
    *    - statusCode: null
    *    - message: "API token is required"
    *
@@ -351,8 +373,9 @@ export abstract class Base {
     endpoint: string,
     options?: RequestOptions,
   ): Promise<Response<T>> {
-    // 1. Validate API token is present
-    if (!this.config.apiToken) {
+    // 1. Validate API token is present unless the request opts out of auth
+    const requiresAuth = options?.requiresAuth ?? true;
+    if (requiresAuth && !this.config.apiToken) {
       return {
         error: {
           message: "API token is required",
@@ -374,7 +397,11 @@ export abstract class Base {
     const requestBody = this.prepareRequestBody(method, body);
 
     // 5. Build headers with authentication
-    const headers = this.buildHeaders(requestBody, requestHeaders);
+    const headers = this.buildHeaders(
+      requestBody,
+      requestHeaders,
+      requiresAuth,
+    );
 
     try {
       // 6. Execute fetch with constructed parameters

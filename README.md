@@ -58,9 +58,15 @@ const clickup = new ClickUp({
 
 ### OAuth Token
 
-Use OAuth for user-specific access:
+Use OAuth for user-specific access. The `apiToken` is optional, so you can
+create an instance without a token, exchange the authorization code for an
+access token, and then create a new instance with that token using
+`withConfig`:
 
 ```typescript
+// Create an instance without a token
+const clickup = new ClickUp();
+
 // Exchange authorization code for access token
 const tokenResponse = await clickup.authorization.getAccessToken({
   client_id: "your_client_id",
@@ -68,11 +74,18 @@ const tokenResponse = await clickup.authorization.getAccessToken({
   code: "authorization_code",
 });
 
-// Create SDK instance with OAuth token
-const clickup = new ClickUp({
-  apiToken: tokenResponse.access_token,
+if (tokenResponse.error) {
+  throw new Error(tokenResponse.error.message);
+}
+
+// Create an authenticated instance with the OAuth token
+const authenticated = clickup.withConfig({
+  apiToken: tokenResponse.data.access_token,
 });
 ```
+
+`authorization.getAccessToken` does not require a token. Every other API method
+needs one (see [Error Handling](#error-handling)).
 
 ## Configuration
 
@@ -752,6 +765,25 @@ if (result.error) {
 } else {
   console.log("Task:", result.data);
 }
+```
+
+### Missing API token
+
+If the instance was created without an `apiToken`, API methods (other than
+`authorization.getAccessToken`) do not send a request. They return an
+unauthorized error instead:
+
+```typescript
+const clickup = new ClickUp();
+
+const result = await clickup.tasks.getTask("task_id");
+
+// result.error:
+// {
+//   message: "API token is required",
+//   statusCode: null,
+//   name: "unauthorized",
+// }
 ```
 
 ## TypeScript Support
