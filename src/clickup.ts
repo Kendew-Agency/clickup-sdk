@@ -30,8 +30,7 @@ export class ClickUp {
   public tags: Tags;
   public tasks: Tasks;
 
-  constructor(config: ClickUpConfig) {
-    if (!config.apiToken) throw new Error("API token is required");
+  constructor(config: ClickUpConfig = {}) {
     this.config = config;
 
     this.attachments = new Attachments(this.config);

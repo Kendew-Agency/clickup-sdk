@@ -1,4 +1,4 @@
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import { CustomFields } from "./custom-fields.js";
 import type { ClickUpConfig } from "../../types/config.types.js";
 
@@ -681,5 +681,25 @@ describe("CustomFields - removeCustomFieldValue", () => {
     expect(result.data).toBeNull();
     expect(result.error).not.toBeNull();
     expect(result.error?.statusCode).toBe(404);
+  });
+});
+
+describe("CustomFields - missing API token", () => {
+  it("should return the unauthorized result without calling fetch", async () => {
+    const fetchMock = vi.fn();
+    globalThis.fetch = fetchMock as unknown as typeof fetch;
+    const client = new CustomFields({});
+
+    const result = await client.getListCustomFields("list_123");
+
+    expect(result).toEqual({
+      data: null,
+      error: {
+        message: "API token is required",
+        statusCode: null,
+        name: "unauthorized",
+      },
+    });
+    expect(fetchMock).not.toHaveBeenCalled();
   });
 });

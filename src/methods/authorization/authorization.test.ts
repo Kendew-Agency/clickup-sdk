@@ -1,4 +1,4 @@
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import { Authorization } from "./authorization.js";
 import type { ClickUpConfig } from "../../types/config.types.js";
 
@@ -91,6 +91,39 @@ describe("Authorization - getAccessToken", () => {
     });
 
     expect(result.data).toEqual(mockData);
+    expect(result.error).toBeNull();
+  });
+
+  it("should send one POST without Authorization header when no token is configured", async () => {
+    const calls: { url: string; options?: RequestInit }[] = [];
+    globalThis.fetch = async (
+      url: string | URL | Request,
+      options?: RequestInit,
+    ) => {
+      calls.push({ url: url.toString(), options });
+      return {
+        ok: true,
+        status: 200,
+        text: async () => JSON.stringify({ access_token: "token_abc" }),
+      } as Response;
+    };
+
+    const params = {
+      client_id: "client_123",
+      client_secret: "secret_456",
+      code: "code_789",
+    };
+    const result = await new Authorization({}).getAccessToken(params);
+
+    expect(calls).toHaveLength(1);
+    expect(calls[0].url).toBe("https://api.clickup.com/api/v2/oauth/token");
+    expect(calls[0].options?.method).toBe("POST");
+    expect(JSON.parse(calls[0].options?.body as string)).toEqual(params);
+    const headers = calls[0].options?.headers as Record<string, string>;
+    expect(Object.keys(headers).map((key) => key.toLowerCase())).not.toContain(
+      "authorization",
+    );
+    expect(result.data).toEqual({ access_token: "token_abc" });
     expect(result.error).toBeNull();
   });
 
@@ -302,5 +335,25 @@ describe("Authorization - getAuthorizedWorkspaces", () => {
     expect(result.data).toBeNull();
     expect(result.error).not.toBeNull();
     expect(result.error?.statusCode).toBe(401);
+  });
+});
+
+describe("Authorization - missing API token", () => {
+  it("should return the unauthorized result without calling fetch", async () => {
+    const fetchMock = vi.fn();
+    globalThis.fetch = fetchMock as unknown as typeof fetch;
+    const client = new Authorization({});
+
+    const result = await client.getAuthorizedUser();
+
+    expect(result).toEqual({
+      data: null,
+      error: {
+        message: "API token is required",
+        statusCode: null,
+        name: "unauthorized",
+      },
+    });
+    expect(fetchMock).not.toHaveBeenCalled();
   });
 });

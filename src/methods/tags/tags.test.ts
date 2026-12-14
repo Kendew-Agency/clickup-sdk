@@ -1,4 +1,4 @@
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import { Tags } from "./tags.js";
 import type { ClickUpConfig } from "../../types/config.types.js";
 
@@ -626,5 +626,25 @@ describe("Tags - removeTagFromTask", () => {
     expect(result.data).toBeNull();
     expect(result.error).not.toBeNull();
     expect(result.error?.statusCode).toBe(404);
+  });
+});
+
+describe("Tags - missing API token", () => {
+  it("should return the unauthorized result without calling fetch", async () => {
+    const fetchMock = vi.fn();
+    globalThis.fetch = fetchMock as unknown as typeof fetch;
+    const client = new Tags({});
+
+    const result = await client.getSpaceTags("space_123");
+
+    expect(result).toEqual({
+      data: null,
+      error: {
+        message: "API token is required",
+        statusCode: null,
+        name: "unauthorized",
+      },
+    });
+    expect(fetchMock).not.toHaveBeenCalled();
   });
 });
