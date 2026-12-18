@@ -99,7 +99,7 @@ const clickup = new ClickUp({
 
 ### Custom Headers
 
-Add custom headers to all requests (useful for Next.js tags, etc.):
+Add plain HTTP headers to all requests:
 
 ```typescript
 const clickup = new ClickUp({
@@ -108,6 +108,55 @@ const clickup = new ClickUp({
     "X-Custom-Header": "value",
   },
 });
+```
+
+`headers` are sent to ClickUp as HTTP headers. They do not affect `fetch`
+options such as Next.js cache tags. Use [Fetch Options](#fetch-options) for
+that. An `Authorization` header set here is ignored, because the SDK sets it
+from `apiToken`.
+
+### Fetch Options
+
+Use `fetchOptions` to pass options to the underlying `fetch` call on every
+request. For Next.js, set cache tags and revalidation with `next`:
+
+```typescript
+const clickup = new ClickUp({
+  apiToken: "your_token",
+  fetchOptions: {
+    next: { tags: ["clickup"], revalidate: 60 },
+  },
+});
+```
+
+Other standard `fetch` options work too, such as `cache` and `signal`:
+
+```typescript
+const clickup = new ClickUp({
+  apiToken: "your_token",
+  fetchOptions: {
+    cache: "no-store",
+    signal: AbortSignal.timeout(10_000),
+  },
+});
+```
+
+Notes:
+
+- `method`, `headers` and `body` are controlled by the SDK. They are rejected
+  by the types and ignored at runtime.
+- A `signal` is shared by every request made with the instance. Once it
+  aborts, all later requests from that instance fail too.
+- `withConfig` replaces `fetchOptions` as a whole. It does not merge:
+
+```typescript
+const base = new ClickUp({
+  apiToken: "your_token",
+  fetchOptions: { cache: "force-cache", next: { tags: ["a"] } },
+});
+
+// `cache` is dropped, only the tags remain
+const other = base.withConfig({ fetchOptions: { next: { tags: ["b"] } } });
 ```
 
 ### Configuration Override

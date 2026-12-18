@@ -48,7 +48,10 @@ export class ClickUp {
 
   /**
    * Modify the ClickUp SDK instance
-   * @description This shallow merges the current config with the new config and returns a new instance
+   * @description This shallow merges the current config with the new config and returns a new instance.
+   * Nested objects such as `headers` and `fetchOptions` are replaced as a whole,
+   * not deep-merged. Passing `fetchOptions` drops any `fetchOptions` set earlier,
+   * so include every option you want to keep.
    */
   public withConfig(overrides: Partial<ClickUpConfig>): ClickUp {
     return new ClickUp({

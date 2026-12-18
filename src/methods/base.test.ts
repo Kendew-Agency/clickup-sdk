@@ -858,3 +858,126 @@ describe("Base class - requiresAuth option", () => {
     expect(sentHeaders(fetchMock).Authorization).toBe("test_token_123");
   });
 });
+
+describe("Base class - typed fetchOptions", () => {
+  afterEach(() => {
+    vi.unstubAllGlobals();
+  });
+
+  const send = async (config: ClickUpConfig, options?: object) => {
+    const fetchMock = vi.fn(async () => new Response("{}", { status: 200 }));
+    vi.stubGlobal("fetch", fetchMock);
+    // biome-ignore lint/suspicious/noExplicitAny: Accessing protected method for testing
+    await (new TestBase(config) as any).request("/tasks", options);
+    return (fetchMock.mock.calls[0] as unknown as [string, RequestInit])[1];
+  };
+
+  it("passes next.revalidate, including false, and signal to fetch", async () => {
+    const signal = new AbortController().signal;
+    const withNumber = await send({
+      apiToken: "tok",
+      fetchOptions: { next: { revalidate: 60, tags: ["a", "b"] }, signal },
+    });
+    expect((withNumber as { next?: unknown }).next).toEqual({
+      revalidate: 60,
+      tags: ["a", "b"],
+    });
+    expect(withNumber.signal).toBe(signal);
+
+    const withFalse = await send({
+      apiToken: "tok",
+      fetchOptions: { next: { revalidate: false } },
+    });
+    expect((withFalse as { next?: unknown }).next).toEqual({
+      revalidate: false,
+    });
+  });
+
+  it("sends no Authorization header with requiresAuth false when fetchOptions are set", async () => {
+    const init = await send(
+      {
+        apiToken: "tok",
+        fetchOptions: { next: { tags: ["a"] }, cache: "no-store" },
+      },
+      { requiresAuth: false },
+    );
+    expect(init.cache).toBe("no-store");
+    expect((init as { next?: unknown }).next).toEqual({ tags: ["a"] });
+    expect(init.headers as Record<string, string>).not.toHaveProperty(
+      "Authorization",
+    );
+  });
+});
+
+describe("Base class - fetchOptions reach fetch (bug condition)", () => {
+  const run = async (fetchOptions: unknown, options?: object) => {
+    const fetchMock = vi
+      .fn()
+      .mockResolvedValue(new Response("{}", { status: 200 }));
+    vi.stubGlobal("fetch", fetchMock);
+    const base = new TestBase({
+      apiToken: "tok",
+      fetchOptions,
+    } as unknown as ClickUpConfig);
+    // biome-ignore lint/suspicious/noExplicitAny: Accessing protected method for testing
+    await (base as any).request("/tasks", options);
+    return fetchMock.mock.calls[0][1] as Record<string, unknown>;
+  };
+
+  afterEach(() => {
+    vi.unstubAllGlobals();
+  });
+
+  it("passes next.tags to fetch", async () => {
+    const init = await run({ next: { tags: ["a"] } });
+    expect(init.next).toEqual({ tags: ["a"] });
+  });
+
+  it("passes cache, credentials and signal to fetch", async () => {
+    const signal = new AbortController().signal;
+    const init = await run({
+      cache: "force-cache",
+      credentials: "include",
+      signal,
+    });
+    expect(init.cache).toBe("force-cache");
+    expect(init.credentials).toBe("include");
+    expect(init.signal).toBe(signal);
+  });
+
+  it("does not let fetchOptions override method, headers and body", async () => {
+    const init = await run(
+      {
+        next: { tags: ["a"] },
+        method: "DELETE",
+        headers: { "X-Evil": "1" },
+        body: "evil",
+      },
+      { method: "POST", body: { a: 1 } },
+    );
+    expect(init.next).toEqual({ tags: ["a"] });
+    expect(init.method).toBe("POST");
+    expect(init.body).toBe(JSON.stringify({ a: 1 }));
+    expect(init.headers).toEqual({
+      // biome-ignore lint/style/useNamingConvention: HTTP header name
+      Authorization: "tok",
+      "Content-Type": "application/json",
+    });
+  });
+
+  it("treats next tags placed in headers as a stringified HTTP header", async () => {
+    const fetchMock = vi
+      .fn()
+      .mockResolvedValue(new Response("{}", { status: 200 }));
+    vi.stubGlobal("fetch", fetchMock);
+    const base = new TestBase({
+      apiToken: "tok",
+      headers: { next: { tags: ["a"] } },
+    } as unknown as ClickUpConfig);
+    // biome-ignore lint/suspicious/noExplicitAny: Accessing protected method for testing
+    await (base as any).request("/tasks");
+    const init = fetchMock.mock.calls[0][1];
+    expect(init.headers.next).toBe("[object Object]");
+    expect("next" in init).toBe(false);
+  });
+});
