@@ -274,6 +274,10 @@ export abstract class Base {
    * - Content-Type is automatically added when body is JSON (not FormData)
    * - Consistent error handling with structured error responses
    * - JSON response parsing with empty body handling
+   * - Extra fetch options from `config.fetchOptions` (for example Next.js
+   *   `next` tags, `cache`, `signal`, `credentials`) are spread into the
+   *   `fetch` init. `method`, `headers` and `body` are always set by the SDK
+   *   and override any same-named keys in `fetchOptions`
    *
    * @template T - The expected response data type
    *
@@ -405,7 +409,9 @@ export abstract class Base {
 
     try {
       // 6. Execute fetch with constructed parameters
+      // SDK-computed values are set after the spread so they always win
       const response = await fetch(url, {
+        ...this.config.fetchOptions,
         method,
         headers,
         body: requestBody,

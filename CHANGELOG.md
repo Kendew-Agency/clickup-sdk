@@ -5,6 +5,17 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.8.1]
+
+### Added
+
+- `fetchOptions` in `ClickUpConfig`, passed to `fetch` on every request. Use it for `next: { tags, revalidate }`, `cache`, `signal` and other fetch options. `method`, `headers` and `body` are controlled by the SDK and cannot be overridden. `withConfig` replaces `fetchOptions` as a whole instead of merging it.
+- `FetchOptions` and `NextFetchOptions` types.
+
+### Fixed
+
+- The README and the `headers` JSDoc wrongly said `headers` could be used for Next.js tags. `headers` only sets plain HTTP headers. Use `fetchOptions` instead.
+
 ## [0.8.0] - 2026-12-14
 ### Changed
 - `token` in `ClickUpConfig` is now optional.
@@ -12,6 +23,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Requests made without a token no longer reach the API. They return an `unauthorized` error result with the message `API token is required`, status code `null` and name `unauthorized`.
 ### Fixed
 - `getAccessToken` now works without a token, since the OAuth token exchange does not need one.
+
 ## [0.7.0] - 2026-11-17
 
 ### Added
